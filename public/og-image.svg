@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#0a0b0f;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#111318;stop-opacity:1" />
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" style="stop-color:#C9A84C;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#e8c96a;stop-opacity:1" />
+    </linearGradient>
+    <linearGradient id="card" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#1a1b22;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#0e0f14;stop-opacity:1" />
+    </linearGradient>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1200" height="630" fill="url(#bg)" />
+
+  <!-- Subtle grid pattern -->
+  <g opacity="0.04" stroke="#C9A84C" stroke-width="1">
+    <line x1="0" y1="105" x2="1200" y2="105"/>
+    <line x1="0" y1="210" x2="1200" y2="210"/>
+    <line x1="0" y1="315" x2="1200" y2="315"/>
+    <line x1="0" y1="420" x2="1200" y2="420"/>
+    <line x1="0" y1="525" x2="1200" y2="525"/>
+    <line x1="150" y1="0" x2="150" y2="630"/>
+    <line x1="300" y1="0" x2="300" y2="630"/>
+    <line x1="450" y1="0" x2="450" y2="630"/>
+    <line x1="600" y1="0" x2="600" y2="630"/>
+    <line x1="750" y1="0" x2="750" y2="630"/>
+    <line x1="900" y1="0" x2="900" y2="630"/>
+    <line x1="1050" y1="0" x2="1050" y2="630"/>
+  </g>
+
+  <!-- Glow circle -->
+  <circle cx="600" cy="315" r="280" fill="#C9A84C" opacity="0.04"/>
+  <circle cx="600" cy="315" r="180" fill="#C9A84C" opacity="0.03"/>
+
+  <!-- Logo icon -->
+  <rect x="520" y="155" width="160" height="160" rx="32" fill="url(#card)" stroke="#C9A84C" stroke-width="1.5" opacity="0.9"/>
+
+  <!-- CN letters in logo -->
+  <text x="600" y="257" font-family="Georgia, serif" font-size="72" font-weight="bold" fill="url(#accent)" text-anchor="middle" dominant-baseline="middle">CN</text>
+
+  <!-- Bank name -->
+  <text x="600" y="366" font-family="Georgia, 'Times New Roman', serif" font-size="48" font-weight="bold" fill="#ffffff" text-anchor="middle" letter-spacing="4">CHAIN NORD BANK</text>
+
+  <!-- Tagline -->
+  <text x="600" y="420" font-family="Arial, sans-serif" font-size="20" fill="#C9A84C" text-anchor="middle" letter-spacing="6" opacity="0.9">PRIVATE BANKING · FIAT &amp; CRYPTO</text>
+
+  <!-- Bottom line -->
+  <rect x="480" y="460" width="240" height="1" fill="url(#accent)" opacity="0.5"/>
+
+  <!-- Domain -->
+  <text x="600" y="494" font-family="Arial, sans-serif" font-size="18" fill="#ffffff" text-anchor="middle" opacity="0.4" letter-spacing="2">chainnord.com</text>
+</svg>
