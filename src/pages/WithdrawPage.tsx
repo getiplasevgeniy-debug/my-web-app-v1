@@ -53,7 +53,7 @@ export default function WithdrawPage({ profile }: WithdrawPageProps) {
     return sum + a.balance * (rates[a.currency] ?? 1);
   }, 0);
   const totalCryptoUsd = cryptoAccounts.reduce((sum, a) => {
-    const rates: Record<string, number> = { BTC: 65000, ETH: 3200, USDT: 1, USDC: 1 };
+    const rates: Record<string, number> = { BTC: 65000, ETH: 3200, USDT: 1, USDC: 1, XDUSDT: 1 };
     return sum + a.balance * (rates[a.currency] ?? 1);
   }, 0);
 

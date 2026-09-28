@@ -17,6 +17,7 @@ interface PricesContextType {
   fiatRates: FiatRate[];
   getFiatRateToUsd: (currency: string) => number;
   convertAmountToDisplay: (amount: number, fromCurrency: string, toCurrency: string) => number;
+  lastUpdated: Date | null;
 }
 
 const INITIAL_CRYPTO: CryptoPrice[] = [
@@ -24,6 +25,7 @@ const INITIAL_CRYPTO: CryptoPrice[] = [
   { symbol: 'ETH', price: 3200, change24h: 0 },
   { symbol: 'USDT', price: 1, change24h: 0 },
   { symbol: 'USDC', price: 1, change24h: 0 },
+  { symbol: 'XDUSDT', price: 1, change24h: 0 },
 ];
 
 const INITIAL_FIAT: FiatRate[] = [
@@ -32,11 +34,10 @@ const INITIAL_FIAT: FiatRate[] = [
   { pair: 'CHF/USD', rate: 1.115, change24h: 0 },
 ];
 
-const COINGECKO_IDS: Record<string, string> = {
-  BTC: 'bitcoin',
-  ETH: 'ethereum',
-  USDT: 'tether',
-  USDC: 'usd-coin',
+// Binance symbols for each crypto vs USDT
+const BINANCE_PAIRS: Record<string, string> = {
+  BTC: 'BTCUSDT',
+  ETH: 'ETHUSDT',
 };
 
 const PricesContext = createContext<PricesContextType>({
@@ -44,50 +45,82 @@ const PricesContext = createContext<PricesContextType>({
   fiatRates: INITIAL_FIAT,
   getFiatRateToUsd: () => 1,
   convertAmountToDisplay: (amount) => amount,
+  lastUpdated: null,
 });
 
 export function PricesProvider({ children }: { children: ReactNode }) {
   const [cryptoPrices, setCryptoPrices] = useState<CryptoPrice[]>(INITIAL_CRYPTO);
   const [fiatRates, setFiatRates] = useState<FiatRate[]>(INITIAL_FIAT);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  async function fetchPrices() {
+  async function fetchBinancePrices() {
     try {
-      const ids = Object.values(COINGECKO_IDS).join(',');
+      // Fetch BTC and ETH prices from Binance public API
+      const symbols = Object.values(BINANCE_PAIRS).map(s => `"${s}"`).join(',');
       const res = await fetch(
-        `https://api.coingecko.com/api/v3/simple/price?ids=${ids}&vs_currencies=usd,eur,gbp,chf&include_24hr_change=true`
+        `https://api.binance.com/api/v3/ticker/24hr?symbols=[${symbols}]`
       );
       if (!res.ok) return;
-      const data = await res.json();
+      const data: Array<{ symbol: string; lastPrice: string; priceChangePercent: string }> = await res.json();
+
+      const priceMap: Record<string, { price: number; change24h: number }> = {};
+      for (const item of data) {
+        const entry = Object.entries(BINANCE_PAIRS).find(([, v]) => v === item.symbol);
+        if (entry) {
+          priceMap[entry[0]] = {
+            price: parseFloat(item.lastPrice),
+            change24h: parseFloat(item.priceChangePercent),
+          };
+        }
+      }
 
       setCryptoPrices(prev => prev.map(p => {
-        const id = COINGECKO_IDS[p.symbol];
-        if (!id || !data[id]) return p;
-        return {
-          symbol: p.symbol,
-          price: data[id].usd ?? p.price,
-          change24h: data[id].usd_24h_change ?? p.change24h,
-        };
+        if (p.symbol === 'USDT' || p.symbol === 'USDC' || p.symbol === 'XDUSDT') {
+          return { ...p, price: 1, change24h: 0 };
+        }
+        if (priceMap[p.symbol]) {
+          return { ...p, price: priceMap[p.symbol].price, change24h: priceMap[p.symbol].change24h };
+        }
+        return p;
       }));
 
-      const btcData = data['bitcoin'];
-      if (btcData) {
-        const eurUsd = btcData.usd / (btcData.eur ?? btcData.usd / 1.085);
-        const gbpUsd = btcData.usd / (btcData.gbp ?? btcData.usd / 1.265);
-        const chfUsd = btcData.usd / (btcData.chf ?? btcData.usd / 1.115);
-        setFiatRates([
-          { pair: 'EUR/USD', rate: parseFloat(eurUsd.toFixed(4)), change24h: 0 },
-          { pair: 'GBP/USD', rate: parseFloat(gbpUsd.toFixed(4)), change24h: 0 },
-          { pair: 'CHF/USD', rate: parseFloat(chfUsd.toFixed(4)), change24h: 0 },
-        ]);
-      }
+      setLastUpdated(new Date());
     } catch {
+      // silently fail, keep previous prices
     }
   }
 
+  async function fetchFiatRates() {
+    try {
+      // Use exchangerate-api (free, no key needed for basic usage)
+      const res = await fetch('https://api.exchangerate-api.com/v4/latest/USD');
+      if (!res.ok) return;
+      const data: { rates: Record<string, number> } = await res.json();
+
+      const eur = data.rates['EUR'];
+      const gbp = data.rates['GBP'];
+      const chf = data.rates['CHF'];
+
+      if (eur && gbp && chf) {
+        setFiatRates([
+          { pair: 'EUR/USD', rate: parseFloat((1 / eur).toFixed(6)), change24h: 0 },
+          { pair: 'GBP/USD', rate: parseFloat((1 / gbp).toFixed(6)), change24h: 0 },
+          { pair: 'CHF/USD', rate: parseFloat((1 / chf).toFixed(6)), change24h: 0 },
+        ]);
+      }
+    } catch {
+      // silently fail, keep previous rates
+    }
+  }
+
+  async function fetchAll() {
+    await Promise.all([fetchBinancePrices(), fetchFiatRates()]);
+  }
+
   useEffect(() => {
-    fetchPrices();
-    intervalRef.current = setInterval(fetchPrices, 5000);
+    fetchAll();
+    intervalRef.current = setInterval(fetchAll, 15000);
     return () => { if (intervalRef.current) clearInterval(intervalRef.current); };
   }, []);
 
@@ -100,7 +133,7 @@ export function PricesProvider({ children }: { children: ReactNode }) {
 
   function convertAmountToDisplay(amount: number, fromCurrency: string, toCurrency: string): number {
     if (fromCurrency === toCurrency) return amount;
-    const CRYPTOS = ['BTC', 'ETH', 'USDT', 'USDC'];
+    const CRYPTOS = ['BTC', 'ETH', 'USDT', 'USDC', 'XDUSDT'];
     let amountUsd: number;
 
     if (CRYPTOS.includes(fromCurrency)) {
@@ -113,13 +146,19 @@ export function PricesProvider({ children }: { children: ReactNode }) {
     }
 
     if (toCurrency === 'USD') return amountUsd;
+
+    if (CRYPTOS.includes(toCurrency)) {
+      const targetPrice = cryptoPrices.find(p => p.symbol === toCurrency)?.price ?? 1;
+      return targetPrice > 0 ? amountUsd / targetPrice : 0;
+    }
+
     const targetRate = getFiatRateToUsd(toCurrency);
     if (targetRate === 0) return amountUsd;
     return amountUsd / targetRate;
   }
 
   return (
-    <PricesContext.Provider value={{ cryptoPrices, fiatRates, getFiatRateToUsd, convertAmountToDisplay }}>
+    <PricesContext.Provider value={{ cryptoPrices, fiatRates, getFiatRateToUsd, convertAmountToDisplay, lastUpdated }}>
       {children}
     </PricesContext.Provider>
   );

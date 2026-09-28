@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { ArrowDownUp, TrendingUp, Clock, CheckCircle, AlertCircle, RefreshCw, ChevronDown } from 'lucide-react';
+import { ArrowDownUp, TrendingUp, Clock, CheckCircle, AlertCircle, RefreshCw, ChevronDown, Hourglass } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { Profile, Account, Conversion } from '../lib/types';
 import { formatCurrency, formatDate, FIAT_CURRENCIES, CRYPTO_CURRENCIES } from '../lib/utils';
@@ -9,8 +9,18 @@ interface ConvertPageProps {
   profile: Profile;
 }
 
-const ALL_CURRENCIES = [...FIAT_CURRENCIES, ...CRYPTO_CURRENCIES];
 const COMMISSION_RATE = 0.005;
+
+function formatRate(rate: number, toCurrency: string): string {
+  if (CRYPTO_CURRENCIES.includes(toCurrency)) {
+    if (rate < 0.00001) return rate.toFixed(10);
+    if (rate < 0.001) return rate.toFixed(8);
+    return rate.toFixed(8);
+  }
+  if (rate >= 1000) return rate.toFixed(2);
+  if (rate >= 1) return rate.toFixed(4);
+  return rate.toFixed(6);
+}
 
 function CurrencySelect({
   value,
@@ -38,7 +48,7 @@ function CurrencySelect({
         <ChevronDown size={14} className={`text-[#6b7280] transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
-        <div className="absolute top-full mt-1 left-0 bg-[#13141a] border border-[#2a2b35] rounded-xl shadow-2xl z-50 min-w-[180px] overflow-hidden">
+        <div className="absolute top-full mt-1 right-0 bg-[#13141a] border border-[#2a2b35] rounded-xl shadow-2xl z-[100] w-[240px]">
           {FIAT_CURRENCIES.length > 0 && (
             <div className="px-3 pt-2 pb-1">
               <p className="text-[#4b5563] text-[10px] font-semibold uppercase tracking-wider">Fiat</p>
@@ -50,7 +60,7 @@ function CurrencySelect({
               type="button"
               disabled={c === exclude}
               onClick={() => { onChange(c); setOpen(false); }}
-              className={`w-full flex items-center justify-between px-3 py-2 text-sm transition-colors ${c === exclude ? 'text-[#3b4050] cursor-not-allowed' : c === value ? 'text-[#C9A84C] bg-[#C9A84C]/5' : 'text-white hover:bg-[#1a1b22]'}`}
+              className={`w-full flex items-center justify-between px-3 py-2.5 text-sm transition-colors ${c === exclude ? 'text-[#3b4050] cursor-not-allowed' : c === value ? 'text-[#C9A84C] bg-[#C9A84C]/5' : 'text-white hover:bg-[#1a1b22]'}`}
             >
               <span className="font-medium">{c}</span>
               {balanceMap[c] !== undefined && <span className="text-[#6b7280] text-xs">{formatCurrency(balanceMap[c], c)}</span>}
@@ -65,7 +75,7 @@ function CurrencySelect({
               type="button"
               disabled={c === exclude}
               onClick={() => { onChange(c); setOpen(false); }}
-              className={`w-full flex items-center justify-between px-3 py-2 text-sm transition-colors ${c === exclude ? 'text-[#3b4050] cursor-not-allowed' : c === value ? 'text-[#C9A84C] bg-[#C9A84C]/5' : 'text-white hover:bg-[#1a1b22]'}`}
+              className={`w-full flex items-center justify-between px-3 py-2.5 text-sm transition-colors ${c === exclude ? 'text-[#3b4050] cursor-not-allowed' : c === value ? 'text-[#C9A84C] bg-[#C9A84C]/5' : 'text-white hover:bg-[#1a1b22]'}`}
             >
               <span className="font-medium">{c}</span>
               {balanceMap[c] !== undefined && <span className="text-[#6b7280] text-xs">{formatCurrency(balanceMap[c], c)}</span>}
@@ -78,7 +88,7 @@ function CurrencySelect({
 }
 
 export default function ConvertPage({ profile }: ConvertPageProps) {
-  const { cryptoPrices, fiatRates } = usePrices();
+  const { cryptoPrices, fiatRates, lastUpdated } = usePrices();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [history, setHistory] = useState<Conversion[]>([]);
   const [loadingAccounts, setLoadingAccounts] = useState(true);
@@ -88,6 +98,7 @@ export default function ConvertPage({ profile }: ConvertPageProps) {
   const [fromAmount, setFromAmount] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [pendingApproval, setPendingApproval] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -118,7 +129,7 @@ export default function ConvertPage({ profile }: ConvertPageProps) {
       return found?.price ?? 1;
     }
     if (currency === 'USD') return 1;
-    const pair = fiatRates.find(r => r.pair.startsWith(currency));
+    const pair = fiatRates.find(r => r.pair === `${currency}/USD`);
     return pair ? pair.rate : 1;
   }
 
@@ -174,6 +185,34 @@ export default function ConvertPage({ profile }: ConvertPageProps) {
 
     setSubmitting(true);
 
+    const involvesXdusdt = fromCurrency === 'XDUSDT' || toCurrency === 'XDUSDT';
+
+    if (involvesXdusdt) {
+      const { error: convError } = await supabase.from('conversions').insert({
+        user_id: profile.id,
+        from_currency: fromCurrency,
+        to_currency: toCurrency,
+        from_amount: parsedFrom,
+        to_amount: toAmount,
+        rate,
+        fee_amount: feeAmount,
+        status: 'pending',
+      });
+
+      if (convError) {
+        setError('Failed to submit conversion request. Please try again.');
+        setSubmitting(false);
+        return;
+      }
+
+      await loadHistory();
+      setPendingApproval(true);
+      setFromAmount('');
+      setSubmitting(false);
+      setTimeout(() => setPendingApproval(false), 6000);
+      return;
+    }
+
     const newFromBalance = fromBalance - parsedFrom;
     const newToBalance = (toAccount.balance ?? 0) + toAmount;
 
@@ -226,10 +265,17 @@ export default function ConvertPage({ profile }: ConvertPageProps) {
       <div className="bg-[#0e0f14] border border-[#1e2128] rounded-2xl p-6 space-y-5">
         <div className="flex items-center justify-between">
           <span className="text-sm font-medium text-[#9ca3af]">{conversionType()}</span>
-          <span className="text-xs text-[#4b5563] flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            Live rates
-          </span>
+          <div className="flex flex-col items-end gap-0.5">
+            <span className="text-xs text-[#4b5563] flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              Binance live rates
+            </span>
+            {lastUpdated && (
+              <span className="text-[10px] text-[#374151]">
+                Updated {lastUpdated.toLocaleTimeString()}
+              </span>
+            )}
+          </div>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -311,9 +357,25 @@ export default function ConvertPage({ profile }: ConvertPageProps) {
               <div className="flex justify-between text-xs">
                 <span className="text-[#6b7280]">Exchange rate</span>
                 <span className="text-white font-medium">
-                  1 {fromCurrency} = {CRYPTO_CURRENCIES.includes(toCurrency) ? rate.toFixed(8) : rate.toFixed(6)} {toCurrency}
+                  1 {fromCurrency} = {formatRate(rate, toCurrency)} {toCurrency}
                 </span>
               </div>
+              {CRYPTO_CURRENCIES.includes(fromCurrency) && !['USDT','USDC','XDUSDT'].includes(fromCurrency) && (
+                <div className="flex justify-between text-xs">
+                  <span className="text-[#6b7280]">Market price</span>
+                  <span className="text-[#9ca3af] font-medium">
+                    1 {fromCurrency} = ${getUsdPrice(fromCurrency).toLocaleString('en-US', { maximumFractionDigits: 2 })}
+                  </span>
+                </div>
+              )}
+              {CRYPTO_CURRENCIES.includes(toCurrency) && !['USDT','USDC','XDUSDT'].includes(toCurrency) && (
+                <div className="flex justify-between text-xs">
+                  <span className="text-[#6b7280]">Market price</span>
+                  <span className="text-[#9ca3af] font-medium">
+                    1 {toCurrency} = ${getUsdPrice(toCurrency).toLocaleString('en-US', { maximumFractionDigits: 2 })}
+                  </span>
+                </div>
+              )}
               <div className="flex justify-between text-xs">
                 <span className="text-[#6b7280]">Commission (0.5%)</span>
                 <span className="text-amber-400 font-medium">
@@ -343,6 +405,13 @@ export default function ConvertPage({ profile }: ConvertPageProps) {
             </div>
           )}
 
+          {pendingApproval && (
+            <div className="flex items-center gap-2 px-4 py-3 bg-amber-500/10 border border-amber-500/20 rounded-xl">
+              <Hourglass size={15} className="text-amber-400 shrink-0" />
+              <p className="text-amber-400 text-sm">Conversion request submitted. It will be processed after admin approval.</p>
+            </div>
+          )}
+
           <button
             type="submit"
             disabled={submitting || !parsedFrom || parsedFrom <= 0 || insufficientBalance || fromCurrency === toCurrency || !fromAccount || !toAccount}
@@ -355,6 +424,8 @@ export default function ConvertPage({ profile }: ConvertPageProps) {
               </>
             ) : insufficientBalance ? (
               'Insufficient Balance'
+            ) : (fromCurrency === 'XDUSDT' || toCurrency === 'XDUSDT') ? (
+              'Submit for Approval'
             ) : (
               'Convert Now'
             )}

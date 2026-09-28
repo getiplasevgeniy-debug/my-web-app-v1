@@ -76,7 +76,11 @@ export default function VerificationPage({ profile, onProfileUpdate }: Verificat
       .upload(path, file, { upsert: true });
 
     if (!uploadError) {
-      const { data: urlData } = supabase.storage.from('verification-docs').getPublicUrl(path);
+      const { data: signedData } = await supabase.storage
+        .from('verification-docs')
+        .createSignedUrl(path, 60 * 60 * 24 * 365);
+
+      const fileUrl = signedData?.signedUrl ?? path;
 
       const existing = documents.find(d => d.document_type === selectedDocType);
       if (existing) {
@@ -86,7 +90,7 @@ export default function VerificationPage({ profile, onProfileUpdate }: Verificat
       await supabase.from('verification_documents').insert({
         user_id: profile.id,
         document_type: selectedDocType,
-        file_url: urlData.publicUrl,
+        file_url: fileUrl,
         file_name: file.name,
         status: 'pending',
       });

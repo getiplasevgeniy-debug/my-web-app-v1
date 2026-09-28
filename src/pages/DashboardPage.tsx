@@ -9,6 +9,7 @@ import TransactionModal from '../components/ui/TransactionModal';
 import { useLanguage } from '../lib/i18n';
 import { usePrices } from '../lib/pricesContext';
 import { useDisplayCurrency } from '../lib/displayCurrencyContext';
+import { useTheme } from '../lib/themeContext';
 
 const FIAT_FLAGS: Record<string, string> = {
   EUR: 'eu',
@@ -22,6 +23,7 @@ const CRYPTO_COLORS: Record<string, { bg: string; text: string; label: string }>
   ETH: { bg: '#627EEA', text: '#fff', label: 'Ξ' },
   USDT: { bg: '#26A17B', text: '#fff', label: '₮' },
   USDC: { bg: '#2775CA', text: '#fff', label: '$' },
+  XDUSDT: { bg: '#26A17B', text: '#fff', label: '₮' },
 };
 
 function EthDiamond() {
@@ -60,6 +62,10 @@ export default function DashboardPage({ profile, navigate }: DashboardPageProps)
   const { t } = useLanguage();
   const { convertAmountToDisplay } = usePrices();
   const { displayCurrency } = useDisplayCurrency();
+  const { theme } = useTheme();
+  const cardBg = theme === 'light'
+    ? 'bg-white border border-[#e2e4e9]'
+    : 'bg-gradient-to-br from-[#111215] to-[#0e0f14] border border-[#1e2128]';
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [card, setCard] = useState<Card | null>(null);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -100,7 +106,6 @@ export default function DashboardPage({ profile, navigate }: DashboardPageProps)
 
   const isSuspended = profile.account_status === 'suspended';
 
-  /* ── SUSPENDED ─────────────────────────────────────────────── */
   if (isSuspended) {
     return (
       <div className="max-w-lg mx-auto">
@@ -117,7 +122,6 @@ export default function DashboardPage({ profile, navigate }: DashboardPageProps)
     );
   }
 
-  /* ── LOCKED: Pending admin approval ─────────────────────────── */
   if (isPending) {
     return (
       <div className="max-w-lg mx-auto space-y-4">
@@ -161,7 +165,6 @@ export default function DashboardPage({ profile, navigate }: DashboardPageProps)
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-white text-2xl font-bold">
@@ -177,16 +180,15 @@ export default function DashboardPage({ profile, navigate }: DashboardPageProps)
         )}
       </div>
 
-      {/* Total Balance Widget */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="relative overflow-hidden bg-gradient-to-br from-[#111215] to-[#0e0f14] border border-[#1e2128] rounded-2xl p-5">
+        <div className={`relative overflow-hidden ${cardBg} rounded-2xl p-5`}>
           <div className="absolute top-0 right-0 w-24 h-24 opacity-5"
             style={{ background: 'radial-gradient(circle, #C9A84C, transparent)', transform: 'translate(30%, -30%)' }} />
           <p className="text-[#6b7280] text-xs uppercase tracking-wider mb-1">Total Fiat Balance</p>
           <p className="text-white text-2xl font-bold">{formatCurrency(totalFiatInDisplay, displayCurrency)}</p>
           <p className="text-[#4b5563] text-xs mt-1">{displayCurrency} equivalent across all fiat accounts</p>
         </div>
-        <div className="relative overflow-hidden bg-gradient-to-br from-[#111215] to-[#0e0f14] border border-[#1e2128] rounded-2xl p-5">
+        <div className={`relative overflow-hidden ${cardBg} rounded-2xl p-5`}>
           <div className="absolute top-0 right-0 w-24 h-24 opacity-5"
             style={{ background: 'radial-gradient(circle, #3b82f6, transparent)', transform: 'translate(30%, -30%)' }} />
           <p className="text-[#6b7280] text-xs uppercase tracking-wider mb-1">Total Crypto Balance</p>
@@ -195,7 +197,6 @@ export default function DashboardPage({ profile, navigate }: DashboardPageProps)
         </div>
       </div>
 
-      {/* KYC Notification Banner */}
       {needsKyc && (
         <div className="relative overflow-hidden bg-gradient-to-r from-[#C9A84C]/10 to-[#8B6914]/5 border border-[#C9A84C]/30 rounded-2xl p-5">
           <div className="absolute top-0 right-0 w-32 h-32 opacity-5"
@@ -218,14 +219,12 @@ export default function DashboardPage({ profile, navigate }: DashboardPageProps)
         </div>
       )}
 
-      {/* Verification pending banner */}
       {isActive && profile.verification_status === 'pending' && (
         <div className="flex items-center gap-3 p-4 bg-amber-500/5 border border-amber-500/20 rounded-2xl">
           <Clock size={16} className="text-amber-400 shrink-0" />
           <p className="text-amber-400 text-sm">{t('verification.pendingDesc')}</p>
         </div>
       )}
-      {/* Verification rejected banner */}
       {isActive && profile.verification_status === 'rejected' && (
         <div className="flex items-center gap-3 p-4 bg-red-500/5 border border-red-500/20 rounded-2xl">
           <ShieldOff size={16} className="text-red-400 shrink-0" />
@@ -233,7 +232,6 @@ export default function DashboardPage({ profile, navigate }: DashboardPageProps)
         </div>
       )}
 
-      {/* Card blocked notification */}
       {isCardBlocked && (
         <div className="relative overflow-hidden bg-red-500/5 border border-red-500/20 rounded-2xl p-5">
           <div className="flex flex-col sm:flex-row sm:items-start gap-3">
@@ -255,9 +253,7 @@ export default function DashboardPage({ profile, navigate }: DashboardPageProps)
         </div>
       )}
 
-      {/* Main grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Card */}
         <div className="space-y-4">
           {card ? (
             <BankCard card={card} profile={profile} accounts={accounts} />
@@ -267,7 +263,6 @@ export default function DashboardPage({ profile, navigate }: DashboardPageProps)
             </div>
           )}
 
-          {/* Quick actions */}
           <div className="grid grid-cols-3 gap-3">
             {[
               { icon: TrendingUp, label: t('nav.deposit'), page: 'deposit', color: 'text-emerald-400' },
@@ -287,7 +282,6 @@ export default function DashboardPage({ profile, navigate }: DashboardPageProps)
             ))}
           </div>
 
-          {/* Physical card order button */}
           <button
             onClick={() => setShowCardModal(true)}
             className="w-full flex items-center justify-between px-4 py-3.5 bg-[#111215] border border-[#1e2128] rounded-xl hover:border-[#C9A84C]/30 hover:bg-[#1a1b22] transition-all group"
@@ -310,7 +304,6 @@ export default function DashboardPage({ profile, navigate }: DashboardPageProps)
           </button>
         </div>
 
-        {/* Account balances */}
         <div className="bg-[#111215] border border-[#1e2128] rounded-2xl p-6">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-white font-semibold">{t('dashboard.accounts')}</h3>
@@ -360,7 +353,6 @@ export default function DashboardPage({ profile, navigate }: DashboardPageProps)
         </div>
       </div>
 
-      {/* Recent transactions */}
       <div className="bg-[#111215] border border-[#1e2128] rounded-2xl p-6">
         <h3 className="text-white font-semibold mb-4">{t('dashboard.recentTx')}</h3>
         {transactions.length === 0 ? (

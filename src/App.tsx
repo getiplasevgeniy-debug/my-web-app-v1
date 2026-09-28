@@ -4,6 +4,7 @@ import { supabase } from './lib/supabase';
 import { Page } from './lib/types';
 import AppLayout from './components/layout/AppLayout';
 import { DisplayCurrencyProvider } from './lib/displayCurrencyContext';
+import { ThemeProvider } from './lib/themeContext';
 import LandingPage from './pages/LandingPage';
 import AuthPage from './pages/AuthPage';
 import DashboardPage from './pages/DashboardPage';
@@ -18,7 +19,7 @@ import BankInfoPage from './pages/BankInfoPage';
 import SettingsPage from './pages/SettingsPage';
 import ConvertPage from './pages/ConvertPage';
 
-export default function App() {
+function AppInner() {
   const { user, profile, loading, refreshProfile } = useAuth();
   const [page, setPage] = useState<Page>('landing');
 
@@ -135,5 +136,13 @@ export default function App() {
         {renderPage()}
       </AppLayout>
     </DisplayCurrencyProvider>
+  );
+}
+
+export default function App() {
+  return (
+    <ThemeProvider>
+      <AppInner />
+    </ThemeProvider>
   );
 }

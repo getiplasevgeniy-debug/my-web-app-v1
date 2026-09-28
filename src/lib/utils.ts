@@ -27,7 +27,7 @@ export function formatExpiry(month: number, year: number): string {
 }
 
 export function formatCurrency(amount: number, currency: string): string {
-  const cryptos = ['BTC', 'ETH', 'USDT', 'USDC'];
+  const cryptos = ['BTC', 'ETH', 'USDT', 'USDC', 'XDUSDT'];
   if (cryptos.includes(currency)) {
     return `${amount.toFixed(8)} ${currency}`;
   }
@@ -50,7 +50,7 @@ export function formatDate(dateStr: string): string {
 }
 
 export const FIAT_CURRENCIES = ['EUR', 'USD', 'GBP', 'CHF'];
-export const CRYPTO_CURRENCIES = ['BTC', 'ETH', 'USDT', 'USDC'];
+export const CRYPTO_CURRENCIES = ['BTC', 'ETH', 'USDT', 'USDC', 'XDUSDT'];
 
 export const CURRENCY_SYMBOLS: Record<string, string> = {
   EUR: '€',
@@ -61,4 +61,5 @@ export const CURRENCY_SYMBOLS: Record<string, string> = {
   ETH: 'Ξ',
   USDT: '₮',
   USDC: '$',
+  XDUSDT: '₮',
 };

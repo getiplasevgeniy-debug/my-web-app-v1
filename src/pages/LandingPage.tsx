@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Shield, Globe, Zap, Lock, ChevronRight, X, Send, CheckCircle, CreditCard, ArrowRight, Building2, MessageCircle, Award, BarChart3, Users, ChevronLeft, ChevronDown, ArrowLeft } from 'lucide-react';
+import { Shield, Globe, Zap, Lock, ChevronRight, X, Send, CheckCircle, CreditCard, ArrowRight, Building2, MessageCircle, Award, BarChart3, Users, ChevronLeft, ChevronDown, ArrowLeft, Sun, Moon } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLanguage, LANGUAGES } from '../lib/i18n';
+import { useTheme } from '../lib/themeContext';
 import ContactEmailButton from '../components/ui/ContactEmailButton';
 
 interface LandingPageProps {
@@ -252,6 +253,7 @@ function PartnerSlider({ t }: { t: (k: string) => string }) {
 
 export default function LandingPage({ onLogin, onBankInfo: _onBankInfo }: LandingPageProps) {
   const { t, lang, setLang } = useLanguage();
+  const { theme, toggleTheme } = useTheme();
   const [section, setSection] = useState<Section>('home');
   const [sectionAnimating, setSectionAnimating] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
@@ -354,6 +356,13 @@ export default function LandingPage({ onLogin, onBankInfo: _onBankInfo }: Landin
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3">
+          <button
+            onClick={toggleTheme}
+            title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            className="flex items-center justify-center w-9 h-9 rounded-xl bg-[#111215] border border-[#1e2128] text-[#9ca3af] hover:text-white transition-colors"
+          >
+            {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+          </button>
           <div className="relative" ref={langRef}>
             <button onClick={() => setLangOpen(!langOpen)}
               className="flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-[#111215] border border-[#1e2128] text-[#9ca3af] hover:text-white text-sm transition-colors">
@@ -631,6 +640,24 @@ export default function LandingPage({ onLogin, onBankInfo: _onBankInfo }: Landin
                 <MessageCircle size={16} />
                 {t('nav.contactUs')}
               </ContactEmailButton>
+              <a
+                href="https://drive.google.com/uc?export=download&id=1hIWa6COH8TPrqHXiKGlBiNDCnLPmSK31"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-3 px-5 py-3 rounded-2xl bg-white hover:bg-gray-100 transition-colors shadow-lg"
+              >
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M3.18 23C2.52 23 2 22.48 2 21.82V6.27L13.09 17.36 3.18 23ZM14.91 16.27L3.82 5.18 21.27 2C21.93 2 22.45 2.52 22.45 3.18L14.91 16.27ZM13.09 18.64L22 13.09C22 13.75 21.48 14.27 20.82 14.27L13.09 18.64ZM2 4.73V4.73C2 4.07 2.52 3.55 3.18 3.55L13.09 5.36 2 4.73Z" fill="#000"/>
+                </svg>
+                <div className="flex flex-col leading-tight">
+                  <span className="text-[9px] text-gray-500 uppercase tracking-wider font-medium">GET IT ON</span>
+                  <span className="text-black font-bold text-sm">Google Play</span>
+                </div>
+                <div className="ml-1 flex items-center gap-1 bg-gray-100 rounded-full px-2 py-0.5">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="#1a1a1a" xmlns="http://www.w3.org/2000/svg"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+                  <span className="text-black text-xs font-bold">4.6</span>
+                </div>
+              </a>
             </div>
 
             <div className="flex items-center gap-6 mt-12">

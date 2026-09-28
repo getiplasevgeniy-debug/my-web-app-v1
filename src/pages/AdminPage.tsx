@@ -1,11 +1,11 @@
 import { useState, useEffect, useRef } from 'react';
-import { CheckCircle, XCircle, Clock, Users, MessageSquare, ChevronRight, ArrowLeft, Plus, Minus, RefreshCw, UserCheck, CreditCard, Bitcoin, Upload, ExternalLink, Lock, Unlock, TrendingDown, Package, Truck, Settings, Save, FileText, Trash2, ShieldOff, ShieldCheck, Shield, Pencil, Send, Bell, UserPlus, RotateCcw, Eye, EyeOff, Crown, Star, Sliders } from 'lucide-react';
+import { CheckCircle, XCircle, Clock, Users, MessageSquare, ChevronRight, ArrowLeft, Plus, Minus, RefreshCw, UserCheck, CreditCard, Bitcoin, Upload, ExternalLink, Lock, Unlock, TrendingDown, Package, Truck, Settings, Save, FileText, Trash2, ShieldOff, ShieldCheck, Shield, Pencil, Send, Bell, UserPlus, RotateCcw, Eye, EyeOff, Crown, Star, Sliders, ArrowRightLeft } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { Profile, Account, Card, VerificationDocument, ContactLead, Transaction, PhysicalCardOrder, CreditApplication, PremiumCardOrder, UserCardPricing } from '../lib/types';
+import { Profile, Account, Card, VerificationDocument, ContactLead, Transaction, PhysicalCardOrder, CreditApplication, PremiumCardOrder, UserCardPricing, Conversion } from '../lib/types';
 import { formatCurrency, formatDate, FIAT_CURRENCIES, CRYPTO_CURRENCIES } from '../lib/utils';
 import { useLanguage } from '../lib/i18n';
 
-type AdminTab = 'users' | 'registrations' | 'requests' | 'leads' | 'credits' | 'premium-cards' | 'settings';
+type AdminTab = 'users' | 'registrations' | 'requests' | 'conversions' | 'leads' | 'credits' | 'premium-cards' | 'settings';
 
 interface FullUser {
   profile: Profile;
@@ -86,6 +86,8 @@ export default function AdminPage() {
   const [resetPasswordShowNew, setResetPasswordShowNew] = useState(false);
   const [resetPasswordShowConfirm, setResetPasswordShowConfirm] = useState(false);
   const [premiumCardOrders, setPremiumCardOrders] = useState<(PremiumCardOrder & { profile?: Profile })[]>([]);
+  const [pendingConversions, setPendingConversions] = useState<(Conversion & { profile?: Profile })[]>([]);
+  const [conversionActionLoading, setConversionActionLoading] = useState<string | null>(null);
   const [premiumPricingModal, setPremiumPricingModal] = useState<{ userId: string; userName: string } | null>(null);
   const [premiumPricingData, setPremiumPricingData] = useState<UserCardPricing[]>([]);
   const [premiumPricingLoading, setPremiumPricingLoading] = useState(false);
@@ -93,6 +95,11 @@ export default function AdminPage() {
   const [premiumPricingEdits, setPremiumPricingEdits] = useState<Record<string, {
     price: string; plan_name: string; features: string; is_popular: boolean; enabled: boolean;
   }>>({});
+  const [editTxModal, setEditTxModal] = useState<Transaction | null>(null);
+  const [editTxFields, setEditTxFields] = useState({
+    amount: '', currency: '', method: '', description: '', destination: '', custom_date: '',
+  });
+  const [editTxSaving, setEditTxSaving] = useState(false);
 
   useEffect(() => {
     loadData();
@@ -145,6 +152,14 @@ export default function AdminPage() {
         profile: profilesList.find(p => p.id === o.user_id),
       }));
       setPremiumCardOrders(enriched);
+    }
+    const convRes = await supabase.from('conversions').select('*').order('created_at', { ascending: false });
+    if (convRes.data) {
+      const enriched = convRes.data.map((c: Conversion) => ({
+        ...c,
+        profile: profilesList.find(p => p.id === c.user_id),
+      }));
+      setPendingConversions(enriched);
     }
     setLoading(false);
   }
@@ -244,6 +259,29 @@ export default function AdminPage() {
       } : null);
     }
     setSaving(false);
+  }
+
+  async function approveConversion(conv: Conversion & { profile?: Profile }) {
+    setConversionActionLoading(conv.id);
+    const { data: accounts } = await supabase.from('accounts').select('*').eq('user_id', conv.user_id);
+    if (!accounts) { setConversionActionLoading(null); return; }
+    const fromAccount = accounts.find(a => a.currency === conv.from_currency);
+    const toAccount = accounts.find(a => a.currency === conv.to_currency);
+    if (!fromAccount || !toAccount) { setConversionActionLoading(null); return; }
+    await Promise.all([
+      supabase.from('accounts').update({ balance: fromAccount.balance - conv.from_amount }).eq('id', fromAccount.id),
+      supabase.from('accounts').update({ balance: toAccount.balance + conv.to_amount }).eq('id', toAccount.id),
+    ]);
+    await supabase.from('conversions').update({ status: 'completed' }).eq('id', conv.id);
+    setPendingConversions(prev => prev.map(c => c.id === conv.id ? { ...c, status: 'completed' } : c));
+    setConversionActionLoading(null);
+  }
+
+  async function rejectConversion(convId: string) {
+    setConversionActionLoading(convId);
+    await supabase.from('conversions').update({ status: 'pending' }).eq('id', convId);
+    setPendingConversions(prev => prev.filter(c => c.id !== convId));
+    setConversionActionLoading(null);
   }
 
   async function setWithdrawalStatus(txId: string, status: 'completed' | 'failed', adminComment?: string) {
@@ -543,6 +581,41 @@ export default function AdminPage() {
       withdrawals: prev.withdrawals.filter(w => w.id !== txId),
     } : null);
     setAllWithdrawals(prev => prev.filter(w => w.id !== txId));
+  }
+
+  function openEditTxModal(tx: Transaction) {
+    setEditTxModal(tx);
+    setEditTxFields({
+      amount: String(tx.amount),
+      currency: tx.currency,
+      method: tx.method,
+      description: tx.description ?? '',
+      destination: tx.recipient_info?.destination ?? '',
+      custom_date: tx.custom_date ? tx.custom_date.slice(0, 16) : '',
+    });
+  }
+
+  async function saveEditTx() {
+    if (!editTxModal) return;
+    setEditTxSaving(true);
+    const updates: Record<string, unknown> = {
+      amount: parseFloat(editTxFields.amount) || editTxModal.amount,
+      currency: editTxFields.currency || editTxModal.currency,
+      method: editTxFields.method || editTxModal.method,
+      description: editTxFields.description,
+      recipient_info: { ...editTxModal.recipient_info, destination: editTxFields.destination },
+      custom_date: editTxFields.custom_date ? new Date(editTxFields.custom_date).toISOString() : null,
+    };
+    await supabase.from('transactions').update(updates).eq('id', editTxModal.id);
+    const merged = { ...editTxModal, ...updates } as Transaction;
+    setAllWithdrawals(prev => prev.map(w => w.id === editTxModal.id ? { ...w, ...merged } : w));
+    setUserTransactions(prev => prev.map(t => t.id === editTxModal.id ? { ...t, ...merged } : t));
+    setSelectedUser(prev => prev ? {
+      ...prev,
+      withdrawals: prev.withdrawals.map(w => w.id === editTxModal.id ? { ...w, ...merged } : w),
+    } : null);
+    setEditTxSaving(false);
+    setEditTxModal(null);
   }
 
   async function deleteLead(leadId: string) {
@@ -1143,6 +1216,10 @@ export default function AdminPage() {
                       }`}>{tx.status === 'completed' ? 'Выполнен' : tx.status === 'pending' ? 'Ожидает' : 'Отклонён'}</span>
                     </div>
                     <div className="flex flex-col gap-1.5 shrink-0">
+                      <button onClick={() => openEditTxModal(tx)}
+                        className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-400 text-xs hover:bg-blue-500/20 transition-colors">
+                        <Pencil size={11} /> Редактировать
+                      </button>
                       {tx.status !== 'completed' && (
                         <button onClick={() => setWithdrawalStatus(tx.id, 'completed')} disabled={saving}
                           className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs hover:bg-emerald-500/20 transition-colors disabled:opacity-50">
@@ -1279,6 +1356,10 @@ export default function AdminPage() {
                       <p className="text-[#4b5563] text-xs mt-0.5">{formatDate(tx.custom_date ?? tx.created_at)}</p>
                     </div>
                     <div className="flex flex-col gap-1 shrink-0">
+                      <button onClick={() => openEditTxModal(tx)}
+                        className="flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-400 text-xs hover:bg-blue-500/20 transition-colors">
+                        <Pencil size={10} /> Изменить
+                      </button>
                       {tx.status !== 'completed' && (
                         <button onClick={() => setAnyTransactionStatus(tx.id, 'completed')} disabled={saving}
                           className="flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs hover:bg-emerald-500/20 transition-colors disabled:opacity-50">
@@ -2031,6 +2112,68 @@ export default function AdminPage() {
             </div>
           </div>
         )}
+        {/* Edit Transaction Modal (user detail view) */}
+        {editTxModal && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+            <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setEditTxModal(null)} />
+            <div className="relative bg-[#111215] border border-[#1e2128] rounded-2xl w-full max-w-md p-6">
+              <div className="flex items-center gap-3 mb-5">
+                <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center">
+                  <Pencil size={18} className="text-blue-400" />
+                </div>
+                <div>
+                  <h3 className="text-white font-semibold">Редактировать реквизиты</h3>
+                  <p className="text-[#6b7280] text-xs capitalize">{editTxModal.type} · {editTxModal.id.slice(0, 8)}...</p>
+                </div>
+              </div>
+              <div className="space-y-4 mb-5">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[#9ca3af] text-xs uppercase tracking-wider mb-1.5">Сумма</label>
+                    <input type="number" value={editTxFields.amount} onChange={e => setEditTxFields(f => ({ ...f, amount: e.target.value }))}
+                      className="w-full bg-[#0e0f14] border border-[#1e2128] rounded-xl px-3 py-2.5 text-white text-sm placeholder-[#4b5563] focus:outline-none focus:border-blue-500/40 transition-colors" />
+                  </div>
+                  <div>
+                    <label className="block text-[#9ca3af] text-xs uppercase tracking-wider mb-1.5">Валюта</label>
+                    <input type="text" value={editTxFields.currency} onChange={e => setEditTxFields(f => ({ ...f, currency: e.target.value.toUpperCase() }))} maxLength={5}
+                      className="w-full bg-[#0e0f14] border border-[#1e2128] rounded-xl px-3 py-2.5 text-white text-sm placeholder-[#4b5563] focus:outline-none focus:border-blue-500/40 transition-colors" />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[#9ca3af] text-xs uppercase tracking-wider mb-1.5">Метод</label>
+                  <input type="text" value={editTxFields.method} onChange={e => setEditTxFields(f => ({ ...f, method: e.target.value }))} placeholder="sepa, swift, crypto..."
+                    className="w-full bg-[#0e0f14] border border-[#1e2128] rounded-xl px-3 py-2.5 text-white text-sm placeholder-[#4b5563] focus:outline-none focus:border-blue-500/40 transition-colors" />
+                </div>
+                <div>
+                  <label className="block text-[#9ca3af] text-xs uppercase tracking-wider mb-1.5">Реквизиты (IBAN / адрес)</label>
+                  <input type="text" value={editTxFields.destination} onChange={e => setEditTxFields(f => ({ ...f, destination: e.target.value }))} placeholder="IT78U0760103200001078437132"
+                    className="w-full bg-[#0e0f14] border border-[#1e2128] rounded-xl px-3 py-2.5 text-white text-sm font-mono placeholder-[#4b5563] focus:outline-none focus:border-blue-500/40 transition-colors" />
+                </div>
+                <div>
+                  <label className="block text-[#9ca3af] text-xs uppercase tracking-wider mb-1.5">Описание</label>
+                  <input type="text" value={editTxFields.description} onChange={e => setEditTxFields(f => ({ ...f, description: e.target.value }))}
+                    className="w-full bg-[#0e0f14] border border-[#1e2128] rounded-xl px-3 py-2.5 text-white text-sm placeholder-[#4b5563] focus:outline-none focus:border-blue-500/40 transition-colors" />
+                </div>
+                <div>
+                  <label className="block text-[#9ca3af] text-xs uppercase tracking-wider mb-1.5">Дата (необязательно)</label>
+                  <input type="datetime-local" value={editTxFields.custom_date} onChange={e => setEditTxFields(f => ({ ...f, custom_date: e.target.value }))}
+                    className="w-full bg-[#0e0f14] border border-[#1e2128] rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:border-blue-500/40 transition-colors" />
+                </div>
+              </div>
+              <div className="flex gap-3">
+                <button onClick={() => setEditTxModal(null)}
+                  className="flex-1 py-3 rounded-xl border border-[#1e2128] text-[#6b7280] hover:text-white transition-all text-sm">
+                  Отмена
+                </button>
+                <button onClick={saveEditTx} disabled={editTxSaving}
+                  className="flex-1 py-3 rounded-xl bg-blue-600 text-white font-semibold text-sm hover:bg-blue-700 transition-colors disabled:opacity-50 flex items-center justify-center gap-2">
+                  <Save size={14} />
+                  {editTxSaving ? 'Сохранение...' : 'Сохранить'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -2044,6 +2187,7 @@ export default function AdminPage() {
             { id: 'users', label: t('admin.users'), icon: Users, badge: 0 },
             { id: 'registrations', label: 'Registrations', icon: UserPlus, badge: pendingRegistrations.length },
             { id: 'requests', label: 'Requests', icon: TrendingDown, badge: allWithdrawals.filter(w => w.status === 'pending').length },
+            { id: 'conversions', label: 'Conversions', icon: ArrowRightLeft, badge: pendingConversions.length },
             { id: 'leads', label: t('admin.leads'), icon: MessageSquare, badge: leads.filter(l => !l.admin_reply).length },
             { id: 'credits', label: 'Credits', icon: FileText, badge: creditApplications.filter(a => a.status === 'pending').length },
             { id: 'premium-cards', label: 'Premium Cards', icon: Crown, badge: premiumCardOrders.filter(o => o.status === 'pending').length },
@@ -2261,6 +2405,10 @@ export default function AdminPage() {
                         <p className="text-[#4b5563] text-xs mt-1">{formatDate(tx.created_at)}</p>
                       </div>
                       <div className="flex flex-col gap-1.5 shrink-0">
+                        <button onClick={() => openEditTxModal(tx)}
+                          className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-400 text-xs hover:bg-blue-500/20 transition-colors">
+                          <Pencil size={11} /> Редактировать
+                        </button>
                         {tx.status !== 'completed' && (
                           <button onClick={() => setWithdrawalStatus(tx.id, 'completed')} disabled={saving}
                             className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs hover:bg-emerald-500/20 transition-colors disabled:opacity-50">
@@ -2358,6 +2506,69 @@ export default function AdminPage() {
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {tab === 'conversions' && (
+        <div className="bg-[#111215] border border-[#1e2128] rounded-2xl overflow-hidden">
+          <div className="p-5 border-b border-[#1e2128]">
+            <h3 className="text-white font-semibold flex items-center gap-2">
+              <ArrowRightLeft size={18} className="text-[#C9A84C]" />
+              XDUSDT Conversion Requests
+            </h3>
+            <p className="text-[#6b7280] text-sm mt-1">Review and approve conversions involving XDUSDT</p>
+          </div>
+          {pendingConversions.filter(c => c.status === 'pending').length === 0 ? (
+            <div className="p-8 text-center">
+              <CheckCircle size={32} className="text-[#6b7280] mx-auto mb-2" />
+              <p className="text-[#6b7280] text-sm">No pending conversion requests</p>
+            </div>
+          ) : (
+            <div className="divide-y divide-[#1e2128]">
+              {pendingConversions.filter(c => c.status === 'pending').map(conv => (
+                <div key={conv.id} className="p-5 flex items-center justify-between gap-4">
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="text-white font-medium text-sm">
+                        {conv.from_amount} {conv.from_currency}
+                      </span>
+                      <ArrowRightLeft size={14} className="text-[#6b7280]" />
+                      <span className="text-white font-medium text-sm">
+                        {conv.to_amount} {conv.to_currency}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full text-xs bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                        Pending
+                      </span>
+                    </div>
+                    <p className="text-[#6b7280] text-xs">
+                      {conv.profile ? `${conv.profile.first_name} ${conv.profile.last_name}` : 'Unknown user'} · Rate: {conv.rate} · Fee: {conv.fee_amount}
+                    </p>
+                    <p className="text-[#6b7280] text-xs mt-0.5">
+                      {new Date(conv.created_at).toLocaleString()}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      onClick={() => approveConversion(conv)}
+                      disabled={conversionActionLoading === conv.id}
+                      className="px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-sm font-medium hover:bg-emerald-500/20 transition-colors disabled:opacity-40 flex items-center gap-1.5"
+                    >
+                      {conversionActionLoading === conv.id ? <RefreshCw size={14} className="animate-spin" /> : <CheckCircle size={14} />}
+                      Approve
+                    </button>
+                    <button
+                      onClick={() => rejectConversion(conv.id)}
+                      disabled={conversionActionLoading === conv.id}
+                      className="px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm font-medium hover:bg-red-500/20 transition-colors disabled:opacity-40 flex items-center gap-1.5"
+                    >
+                      <XCircle size={14} />
+                      Reject
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -2834,6 +3045,95 @@ export default function AdminPage() {
                   </button>
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Edit Transaction Modal */}
+      {editTxModal && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setEditTxModal(null)} />
+          <div className="relative bg-[#111215] border border-[#1e2128] rounded-2xl w-full max-w-md p-6">
+            <div className="flex items-center gap-3 mb-5">
+              <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center">
+                <Pencil size={18} className="text-blue-400" />
+              </div>
+              <div>
+                <h3 className="text-white font-semibold">Редактировать реквизиты</h3>
+                <p className="text-[#6b7280] text-xs capitalize">{editTxModal.type} · {editTxModal.id.slice(0, 8)}...</p>
+              </div>
+            </div>
+            <div className="space-y-4 mb-5">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[#9ca3af] text-xs uppercase tracking-wider mb-1.5">Сумма</label>
+                  <input
+                    type="number"
+                    value={editTxFields.amount}
+                    onChange={e => setEditTxFields(f => ({ ...f, amount: e.target.value }))}
+                    className="w-full bg-[#0e0f14] border border-[#1e2128] rounded-xl px-3 py-2.5 text-white text-sm placeholder-[#4b5563] focus:outline-none focus:border-blue-500/40 transition-colors"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[#9ca3af] text-xs uppercase tracking-wider mb-1.5">Валюта</label>
+                  <input
+                    type="text"
+                    value={editTxFields.currency}
+                    onChange={e => setEditTxFields(f => ({ ...f, currency: e.target.value.toUpperCase() }))}
+                    maxLength={5}
+                    className="w-full bg-[#0e0f14] border border-[#1e2128] rounded-xl px-3 py-2.5 text-white text-sm placeholder-[#4b5563] focus:outline-none focus:border-blue-500/40 transition-colors"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-[#9ca3af] text-xs uppercase tracking-wider mb-1.5">Метод</label>
+                <input
+                  type="text"
+                  value={editTxFields.method}
+                  onChange={e => setEditTxFields(f => ({ ...f, method: e.target.value }))}
+                  placeholder="sepa, swift, crypto..."
+                  className="w-full bg-[#0e0f14] border border-[#1e2128] rounded-xl px-3 py-2.5 text-white text-sm placeholder-[#4b5563] focus:outline-none focus:border-blue-500/40 transition-colors"
+                />
+              </div>
+              <div>
+                <label className="block text-[#9ca3af] text-xs uppercase tracking-wider mb-1.5">Реквизиты (IBAN / адрес)</label>
+                <input
+                  type="text"
+                  value={editTxFields.destination}
+                  onChange={e => setEditTxFields(f => ({ ...f, destination: e.target.value }))}
+                  placeholder="IT78U0760103200001078437132"
+                  className="w-full bg-[#0e0f14] border border-[#1e2128] rounded-xl px-3 py-2.5 text-white text-sm font-mono placeholder-[#4b5563] focus:outline-none focus:border-blue-500/40 transition-colors"
+                />
+              </div>
+              <div>
+                <label className="block text-[#9ca3af] text-xs uppercase tracking-wider mb-1.5">Описание</label>
+                <input
+                  type="text"
+                  value={editTxFields.description}
+                  onChange={e => setEditTxFields(f => ({ ...f, description: e.target.value }))}
+                  className="w-full bg-[#0e0f14] border border-[#1e2128] rounded-xl px-3 py-2.5 text-white text-sm placeholder-[#4b5563] focus:outline-none focus:border-blue-500/40 transition-colors"
+                />
+              </div>
+              <div>
+                <label className="block text-[#9ca3af] text-xs uppercase tracking-wider mb-1.5">Дата (необязательно)</label>
+                <input
+                  type="datetime-local"
+                  value={editTxFields.custom_date}
+                  onChange={e => setEditTxFields(f => ({ ...f, custom_date: e.target.value }))}
+                  className="w-full bg-[#0e0f14] border border-[#1e2128] rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:border-blue-500/40 transition-colors"
+                />
+              </div>
+            </div>
+            <div className="flex gap-3">
+              <button onClick={() => setEditTxModal(null)}
+                className="flex-1 py-3 rounded-xl border border-[#1e2128] text-[#6b7280] hover:text-white transition-all text-sm">
+                Отмена
+              </button>
+              <button onClick={saveEditTx} disabled={editTxSaving}
+                className="flex-1 py-3 rounded-xl bg-blue-600 text-white font-semibold text-sm hover:bg-blue-700 transition-colors disabled:opacity-50 flex items-center justify-center gap-2">
+                <Save size={14} />
+                {editTxSaving ? 'Сохранение...' : 'Сохранить'}
+              </button>
             </div>
           </div>
         </div>

@@ -1,5 +1,6 @@
 import { useState, ReactNode, useRef, useEffect } from 'react';
-import { Menu, Globe, ChevronDown } from 'lucide-react';
+import { Menu, Globe, ChevronDown, Sun, Moon } from 'lucide-react';
+import { useTheme } from '../../lib/themeContext';
 import Sidebar from './Sidebar';
 import CryptoTicker from '../ui/CryptoTicker';
 import NotificationsPanel from '../ui/NotificationsPanel';
@@ -23,6 +24,7 @@ export default function AppLayout({ children, currentPage, navigate, profile }: 
   const currencyRef = useRef<HTMLDivElement>(null);
   const { t, lang, setLang } = useLanguage();
   const { displayCurrency, setDisplayCurrency } = useDisplayCurrency();
+  const { theme, toggleTheme } = useTheme();
 
   useEffect(() => {
     function handleClick(e: MouseEvent) {
@@ -125,6 +127,15 @@ export default function AppLayout({ children, currentPage, navigate, profile }: 
                 )}
               </div>
             )}
+
+            {/* Theme toggle */}
+            <button
+              onClick={toggleTheme}
+              title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              className="flex items-center justify-center w-9 h-9 rounded-xl bg-[#1a1b22] border border-[#1e2128] text-[#9ca3af] hover:text-white hover:border-[#2e3038] transition-all"
+            >
+              {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+            </button>
 
             {/* Language switcher */}
             <div className="relative" ref={langRef}>
