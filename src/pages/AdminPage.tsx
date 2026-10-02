@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { CheckCircle, XCircle, Clock, Users, MessageSquare, ChevronRight, ArrowLeft, Plus, Minus, RefreshCw, UserCheck, CreditCard, Bitcoin, Upload, ExternalLink, Lock, Unlock, TrendingDown, Package, Truck, Settings, Save, FileText, Trash2, ShieldOff, ShieldCheck, Shield, Pencil, Send, Bell, UserPlus, RotateCcw, Eye, EyeOff, Crown, Star, Sliders, ArrowRightLeft } from 'lucide-react';
+import { CheckCircle, XCircle, Clock, Users, MessageSquare, ChevronRight, ArrowLeft, Plus, Minus, RefreshCw, UserCheck, CreditCard, Bitcoin, Upload, ExternalLink, Lock, Unlock, TrendingDown, Package, Truck, Settings, Save, FileText, Trash2, ShieldOff, ShieldCheck, Shield, Pencil, Send, Bell, UserPlus, RotateCcw, Eye, EyeOff, Crown, Star, Sliders, ArrowRightLeft, AlertCircle } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { Profile, Account, Card, VerificationDocument, ContactLead, Transaction, PhysicalCardOrder, CreditApplication, PremiumCardOrder, UserCardPricing, Conversion } from '../lib/types';
 import { formatCurrency, formatDate, FIAT_CURRENCIES, CRYPTO_CURRENCIES } from '../lib/utils';
@@ -61,6 +61,7 @@ export default function AdminPage() {
   const [manualTxSaving, setManualTxSaving] = useState(false);
   const [deleteConfirmModal, setDeleteConfirmModal] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deleteError, setDeleteError] = useState('');
   const [editProfileModal, setEditProfileModal] = useState(false);
   const [editProfileData, setEditProfileData] = useState({
     first_name: '', last_name: '', email: '', phone: '',
@@ -738,6 +739,7 @@ export default function AdminPage() {
     const { error } = await supabase.rpc('delete_user_by_admin', { target_user_id: selectedUser.profile.id });
     if (error) {
       console.error('Delete user error:', error);
+      setDeleteError(error.message || 'Failed to delete user. Please try again.');
       setSaving(false);
       return;
     }
@@ -1000,7 +1002,7 @@ export default function AdminPage() {
                 <Lock size={12} /> Reset Password
               </button>
 
-              <button onClick={() => { setDeleteConfirmText(''); setDeleteConfirmModal(true); }}
+              <button onClick={() => { setDeleteConfirmText(''); setDeleteError(''); setDeleteConfirmModal(true); }}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500/20 transition-colors">
                 <Trash2 size={12} /> Delete User
               </button>
@@ -1893,17 +1895,23 @@ export default function AdminPage() {
               <input
                 type="text"
                 value={deleteConfirmText}
-                onChange={e => setDeleteConfirmText(e.target.value)}
+                onChange={e => { setDeleteConfirmText(e.target.value); setDeleteError(''); }}
                 placeholder="Type DELETE to confirm"
                 autoFocus
                 className="w-full bg-[#0e0f14] border border-red-500/30 rounded-xl px-4 py-3 text-white text-sm font-mono placeholder-[#4b5563] focus:outline-none focus:border-red-500/60 transition-colors mb-4"
               />
+              {deleteError && (
+                <div className="flex items-center gap-2 px-3 py-2.5 bg-red-500/10 border border-red-500/20 rounded-xl mb-4">
+                  <AlertCircle size={14} className="text-red-400 shrink-0" />
+                  <p className="text-red-400 text-xs">{deleteError}</p>
+                </div>
+              )}
               <div className="flex gap-3">
                 <button onClick={() => setDeleteConfirmModal(false)}
                   className="flex-1 py-3 rounded-xl border border-[#1e2128] text-[#6b7280] hover:text-white transition-all text-sm">
                   Cancel
                 </button>
-                <button onClick={deleteUser} disabled={deleteConfirmText !== 'DELETE' || saving}
+                <button onClick={deleteUser} disabled={deleteConfirmText.toUpperCase() !== 'DELETE' || saving}
                   className="flex-1 py-3 rounded-xl bg-red-600 text-white font-semibold text-sm hover:bg-red-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
                   {saving ? 'Deleting...' : 'Delete Permanently'}
                 </button>
